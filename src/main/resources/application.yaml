@@ -39,6 +39,18 @@ spring:
       # Lettuce 명령 응답 상한. 스트림 컨슈머의 XREADGROUP BLOCK 시간보다 반드시 커야 한다.
       # 같으면 유휴 폴링마다 RedisCommandTimeoutException 이 나서 구독당 2초에 한 번 WARN 이 찍힌다(유휴 45초에 37회 실측).
       timeout: 5s
+      # 블로킹 XREADGROUP이 쓰는 전용 연결을 풀에서 빌리고 돌려준다(일반 명령은 지금처럼 공유 연결 하나).
+      #   풀이 없으면 블로킹 읽기마다 연결을 새로 열고 닫아, 쉬는 앱 한 대가 초당 약 8개(Sentinel 모드면 16개)를 새로 만든다(랩 실측, 풀이면 0.6).
+      #   max-active는 동시에 블로킹으로 읽는 소비 루프 수 이상이어야 한다. 모자라면 루프가 연결을 기다리며 줄을 선다.
+      #     지금 10개 = 단계 워커(상세 2, 장르 2, 영업시간 2, 정규화 1) + 결과 2 + DLQ 보관 1. 고정은 RedisPoolPolicyTest
+      #   ⚠️ commons-pool2가 클래스패스에 있으면 부트가 저절로 켜므로 enabled를 항상 적어 둔다.
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 16
+          max-idle: 16
+          min-idle: 0
+          max-wait: 5s
 
 # 새 수집 경로 워커의 외부 API 호출 보호(수집 구조 글 11, 12번). Retry가 바깥, 회로가 안쪽이라 재시도 한 번 한 번이 회로에 집계된다.
 #   configs.default는 두지 않는다. Retry는 이름 있는 설정에도 configs.default를 바탕으로 깔아 물려받으므로, 인스턴스마다 값이
@@ -125,6 +137,15 @@ app:
   #   프론트 개발자의 도커 로컬 기동이 실 data.go.kr을 호출하지 않게 한다. 운영(prod 프로파일)은 명시적으로 false.
   local-seed:
     enabled: ${LOCAL_SEED_ENABLED:true}
+
+  # Redis Sentinel(master 1 + replica 2 + Sentinel 3, compose의 'app' 프로파일). 켜면 Sentinel에 master를 묻고 전환을 따라간다
+  #   (read-from=upstream, RedisSentinelConfig). 끄면(기본) spring.data.redis.host 한 대 — 로컬 bootRun과 테스트는 이 모드다.
+  #   운영은 compose가 REDIS_SENTINEL_ENABLED 기본 true로 켠다. 비상 복귀 절차는 compose.yaml redis 주석 참고.
+  redis:
+    sentinel:
+      enabled: ${REDIS_SENTINEL_ENABLED:false}
+      master: mymaster
+      nodes: sentinel-1:26379,sentinel-2:26379,sentinel-3:26379
 
   cors:
     allowed-origin-patterns:
