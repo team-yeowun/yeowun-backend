@@ -127,6 +127,9 @@ jobs:
             #   redis 서비스는 profile이 없어 `--profile app`만으로도 함께 기동된다(별도 프로파일 불필요).
             #   외부 Redis(ElastiCache 등)로 옮길 땐 이 한 줄만 호스트로 바꾸면 된다(포트 기본 6379).
             SPRING_DATA_REDIS_HOST=redis
+            # Redis master는 붙어 있는 replica가 1대도 없으면 쓰기를 NOREPLICAS로 거절한다(compose의 redis 주석 참고, 로컬 기본 0).
+            #   멈췄다 깨어난 옛 master가 강등 전에 받는 쓰기(강등 때 사라짐)를 막는다. 앱의 Sentinel 스위치는 compose 기본 true.
+            REDIS_MIN_REPLICAS_TO_WRITE=1
             # 관리자 콘솔 로그인(이메일 화이트리스트 + 공용 비번). 시크릿에서만 주입(레포 PUBLIC).
             ADMIN_EMAILS=${ADMIN_EMAILS}
             ADMIN_PASSWORD=${ADMIN_PASSWORD}
